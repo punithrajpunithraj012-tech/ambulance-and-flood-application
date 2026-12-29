@@ -1,89 +1,1402 @@
-const $=s=>document.querySelector(s);
-const NAV=[["overview","Overview","M3 12l9-8 9 8v8H3z"],["emerg","Emergency Response","M12 3v18M3 12h18"],["flood","Flood Intelligence","M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"],["map","Live City Map","M9 4l6 2 6-2v14l-6 2-6-2-6 2V6z"],["ana","AI Analytics","M4 20V10M10 20V4M16 20v-8M22 20H2"],["alerts","Alerts & Notifications","M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"],["set","Settings","M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3"]];
-// Demonstration city graph (schematic positions, not surveyed coordinates)
-const N={W:[700,110,"Whitefield"],M:[570,250,"Marathahalli"],I:[320,140,"Indiranagar"],K:[290,360,"Koramangala"],J1:[450,190,"Signal J1"],J2:[440,320,"Signal J2"],J3:[580,120,"Signal J3"],H:[360,400,"Demo Hospital"]};
-const E=[["W","J3"],["W","M"],["J3","J1"],["M","J1"],["M","J2"],["J1","I"],["J1","J2"],["I","K"],["J2","K"],["J2","H"],["K","H"],["I","J2"]].map(([a,b])=>({a,b,len:Math.hypot(N[a][0]-N[b][0],N[a][1]-N[b][1])*0.012,c:0}));
-const baseC=[.35,.55,.25,.6,.5,.45,.3,.4,.3,.2,.25,.5];
-const Z={Indiranagar:{x:320,y:140},Whitefield:{x:700,y:110},Koramangala:{x:290,y:360},Marathahalli:{x:570,y:250}};
-const hist={Indiranagar:.3,Whitefield:.15,Koramangala:.6,Marathahalli:.5};
-const S={view:"overview",rain:0,tick:0,incident:null,theme:"auto",flt:"All",log:[],alerts:[],zs:{},hrs:[10,12,9,8,11,14,18,22,25,20,16,13]};
-function reset(){E.forEach((e,i)=>e.c=baseC[i]);S.rain=0;S.incident=null;S.alerts=[];S.log=[];S.zs={};
- for(const k in Z)S.zs[k]={rain:0,water:.4+hist[k]*.3,drain:.25+hist[k]*.2};
- S.rainH=[3,5,2,0,4,6,8,5,3,2,4,3];logE("System started with simulated sensors");calcFlood(true)}
-function logE(m){const d=new Date();S.log.unshift([d.toTimeString().slice(0,5),m])}
-function addAlert(type,sev,msg,act){S.alerts.unshift({id:Date.now()+Math.random(),type,sev,msg,act,read:false,t:new Date().toTimeString().slice(0,5)})}
-// ---- Flood model: transparent weighted score (demonstration only, not trained ML)
-function score(z){const s=S.zs[z];return Math.min(1,.4*Math.min(1,s.rain/70)+.3*Math.min(1,s.water/3.2*1)+.2*s.drain+.1*hist[z])}
-function cls(v){return v<.3?"Low":v<.55?"Moderate":v<.78?"High":"Critical"}
-const col=c=>({Low:"var(--lo)",Moderate:"var(--mo)",High:"var(--hi)",Critical:"var(--cr)"}[c]);
-function calcFlood(quiet){for(const z in Z){const o=S.zs[z].cls,v=score(z);S.zs[z].sc=v;S.zs[z].cls=cls(v);
- if(!quiet&&o!==S.zs[z].cls&&["High","Critical"].includes(S.zs[z].cls)){addAlert("Flood",S.zs[z].cls,z+" flood risk is now "+S.zs[z].cls,S.zs[z].cls=="Critical"?"Deploy pumps, close underpasses, notify residents":"Clear drains, prepare pumps, monitor every 10 minutes");logE(z+" risk raised to "+S.zs[z].cls)}}}
-function simRain(){S.rain++;const f=S.rain;for(const z in Z){const s=S.zs[z],w=1+hist[z];s.rain=Math.min(95,s.rain+(18+f*6)*w*.6);s.water=Math.min(3.6,s.water+.45*w);s.drain=Math.min(1,s.drain+.14*w)}
- S.rainH.push(S.zs.Koramangala.rain/3);S.rainH.shift();E.forEach(e=>e.c=Math.min(1,e.c+.1));calcFlood();logE("Heavy rainfall simulated (step "+f+")");go(S.view)}
-function simDry(){for(const z in Z){const s=S.zs[z];s.rain=0;s.water=.4+hist[z]*.3;s.drain=.25+hist[z]*.2}S.rain=0;E.forEach((e,i)=>e.c=baseC[i]);calcFlood(true);logE("Rainfall cleared");go(S.view)}
-// ---- Routing: Dijkstra on congestion-weighted travel time
-const spd=40;function tm(e,prio){const pen=1+2.2*e.c*(prio?.45:1);return e.len/spd*60*pen}
-function route(a,b,mode){const d={},p={};Object.keys(N).forEach(k=>d[k]=1e9);d[a]=0;const q=new Set(Object.keys(N));
- while(q.size){let u=null;q.forEach(k=>{if(u===null||d[k]<d[u])u=k});q.delete(u);if(u==b)break;
- E.forEach(e=>{const v=e.a==u?e.b:e.b==u?e.a:null;if(!v)return;const w=mode=="dist"?e.len:tm(e,mode=="ai");if(d[u]+w<d[v]){d[v]=d[u]+w;p[v]=[u,e]}})}
- const path=[b],es=[];let c=b;while(c!=a){const [u,e]=p[c];es.push(e);path.unshift(u);c=u}return{path,es}}
-function eta(es,prio){return es.reduce((t,e)=>t+tm(e,prio),0)}
-function simEmerg(){E.forEach(e=>e.c=Math.min(1,e.c+.15*Math.random()));
- const a=route("W","H","ai"),s=route("W","H","dist");
- S.incident={id:"INC-"+(1000+Math.floor(Math.random()*900)),from:"Whitefield",to:"Demo Hospital (Koramangala)",ai:a,std:s,etaAI:eta(a.es,true),etaStd:eta(s.es,false),
- sig:a.path.filter(k=>k[0]=="J"),dist:a.es.reduce((t,e)=>t+e.len,0),t:0};
- const i=S.incident;addAlert("Emergency","High","Ambulance "+i.id+" dispatched from Whitefield, ETA "+i.etaAI.toFixed(1)+" min","Hold cross traffic at "+(i.sig.join(", ")||"junctions")+" during passage");
- const worst=E.reduce((m,e)=>e.c>m.c?e:m);if(worst.c>.7)addAlert("Traffic","Moderate","Heavy congestion on "+N[worst.a][2]+" to "+N[worst.b][2],"Avoid this segment for non-emergency routing");
- logE("Emergency "+i.id+" simulated, route computed");go(S.view)}
-// ---- Map
-function mapSVG(o={}){let s=`<svg class="map" viewBox="0 0 800 480" role="img" aria-label="Schematic Bengaluru demonstration map"><rect width="800" height="480" fill="none"/>`;
- if(o.flood!==false)for(const z in Z){const c=S.zs[z].cls;s+=`<circle cx="${Z[z].x}" cy="${Z[z].y}" r="${50+S.zs[z].sc*40}" fill="${col(c)}" opacity=".18"/><circle cx="${Z[z].x}" cy="${Z[z].y}" r="${50+S.zs[z].sc*40}" fill="none" stroke="${col(c)}" stroke-dasharray="4 4" opacity=".7"/>`}
- if(o.traffic!==false)E.forEach(e=>{const c=e.c<.4?"var(--lo)":e.c<.7?"var(--mo)":"var(--cr)";s+=`<line x1="${N[e.a][0]}" y1="${N[e.a][1]}" x2="${N[e.b][0]}" y2="${N[e.b][1]}" stroke="${c}" stroke-width="5" stroke-linecap="round" opacity=".75"/>`});
- const i=S.incident;if(i&&o.route!==false){const pts=i.ai.path.map(k=>N[k][0]+","+N[k][1]).join(" ");s+=`<polyline points="${pts}" fill="none" stroke="var(--bl)" stroke-width="3" stroke-dasharray="1 7" stroke-linecap="round"/><circle r="7" fill="var(--bl)" stroke="#fff" stroke-width="2"><animateMotion dur="6s" repeatCount="indefinite" path="M${i.ai.path.map(k=>N[k].slice(0,2).join(" ")).join(" L")}"/></circle>`}
- for(const k in N){const [x,y,n]=N[k];const sig=k[0]=="J",h=k=="H";s+=`<g><circle cx="${x}" cy="${y}" r="${sig?5:h?8:7}" fill="${h?"var(--cr)":sig?"var(--go)":"var(--pn)"}" stroke="var(--tx)" stroke-width="1.5"/>${sig?"":`<text x="${x+11}" y="${y+4}" font-size="12" fill="var(--tx)" font-family="Inter">${n}</text>`}</g>`;}
- if(o.flood!==false)for(const z in Z)s+=`<text x="${Z[z].x}" y="${Z[z].y-58}" text-anchor="middle" font-size="11" fill="${col(S.zs[z].cls)}" font-weight="600">${S.zs[z].cls}</text>`;
- s+=`</svg><div class="sw"><span><i style="background:var(--lo)"></i>Free-flowing</span><span><i style="background:var(--cr)"></i>Congested</span><span><i style="background:var(--bl)"></i>Recommended ambulance route</span><span><i style="background:var(--go)"></i>Traffic signal</span><span>Dashed rings: flood-risk zones</span></div><div class="ks" style="margin-top:6px">Schematic layout of demonstration locations. Positions are illustrative, not surveyed coordinates.</div>`;return s}
-// ---- Charts (inline SVG)
-function line(d,col2,lab,unit){const W=420,H=150,m=Math.max(...d,1)*1.15;const pts=d.map((v,i)=>[30+i*(W-40)/(d.length-1),H-20-v/m*(H-35)]);
- return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${lab}"><g stroke="var(--ln)">${[0,.5,1].map(f=>`<line x1="30" x2="${W-10}" y1="${H-20-f*(H-35)}" y2="${H-20-f*(H-35)}"/>`).join("")}</g><polyline fill="none" stroke="${col2}" stroke-width="2.5" points="${pts.map(p=>p.join(",")).join(" ")}"/>${pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="${col2}"/>`).join("")}<text x="30" y="${H-4}" font-size="10" fill="var(--mu)">Earlier</text><text x="${W-10}" y="${H-4}" font-size="10" fill="var(--mu)" text-anchor="end">Latest</text><text x="4" y="14" font-size="10" fill="var(--mu)">${Math.round(m)} ${unit}</text></svg>`}
-function bars(items){const m=Math.max(...items.map(i=>i[1]),1);return items.map(([n,v,c,t])=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:12px"><span>${n}</span><span>${t||v}</span></div><div class="bar"><i style="width:${v/m*100}%;background:${c}"></i></div></div>`).join("")}
-function flowBar(steps,on){return `<div class="flow">${steps.map((s,i)=>`<span class="${on>=i?"on":""}">${s}</span>`).join("→")}</div>`}
-const chip=c=>`<span class="chip ${c}">${c}</span>`;
-function explain(){const i=S.incident;if(!i)return `<p class="ks">Run “Simulate Emergency” to see the full AI reasoning.</p>`;
- const worst=i.std.es.reduce((m,e)=>e.c>m.c?e:m);return `<dl class="ex"><dt>Input information</dt><dd>Simulated GPS at Whitefield; traffic density on ${E.length} road segments (average ${(E.reduce((t,e)=>t+e.c,0)/E.length*100).toFixed(0)}%).</dd><dt>Analysis performed</dt><dd>Congestion-weighted shortest-time search over the road graph. Delay factor = 1 + 2.2 × congestion, reduced 55% where signal priority is applied.</dd><dt>Result</dt><dd>Route ${i.ai.path.map(k=>N[k][2]).join(" → ")}, ${i.dist.toFixed(1)} km, ETA ${i.etaAI.toFixed(1)} min.</dd><dt>Reason</dt><dd>The shortest-distance route passes ${N[worst.a][2]} to ${N[worst.b][2]} at ${(worst.c*100).toFixed(0)}% congestion. Standard ETA would be ${i.etaStd.toFixed(1)} min.</dd><dt>Suggested action</dt><dd>Give green-phase priority at ${i.sig.join(", ")||"no signals"} as the ambulance approaches. Saves about ${(i.etaStd-i.etaAI).toFixed(1)} min.</dd></dl>`}
-function floodExplain(){const z=Object.keys(Z).reduce((a,b)=>S.zs[a].sc>S.zs[b].sc?a:b),s=S.zs[z];
- return `<dl class="ex"><dt>Input information</dt><dd>${z}: rainfall ${s.rain.toFixed(0)} mm/hr, water level ${s.water.toFixed(1)} m, drainage load ${(s.drain*100).toFixed(0)}%, historical susceptibility ${(hist[z]*100).toFixed(0)}%.</dd><dt>Analysis performed</dt><dd>Risk score = 0.4 × rainfall + 0.3 × water level + 0.2 × drainage load + 0.1 × history, each normalised to 0–1.</dd><dt>Result</dt><dd>Score ${s.sc.toFixed(2)}: ${s.cls}. Bands: Low below 0.30, Moderate to 0.55, High to 0.78, Critical above.</dd><dt>Reason</dt><dd>${s.rain>40?"Rainfall is the main driver; ":""}${s.drain>.7?"drains are near capacity; ":""}${hist[z]>.5?"area has a flood-prone history.":"history is a minor factor."}</dd><dt>Suggested action</dt><dd>${s.cls=="Critical"?"Deploy pumps, close underpasses, issue public warning.":s.cls=="High"?"Clear drains, stage pumps, monitor every 10 minutes.":"Continue routine monitoring."}</dd></dl>`}
-const note=`<p class="ks">Demonstration algorithms with explicit formulas. This is not a trained machine-learning model.</p>`;
-// ---- Views
-const V={
-overview(){const i=S.incident,top=Object.keys(Z).sort((a,b)=>S.zs[b].sc-S.zs[a].sc),avg=E.reduce((t,e)=>t+e.c,0)/E.length,un=S.alerts.filter(a=>!a.read).length;
- return `<div class="g g4"><div class="pn"><div class="k">${i?1:0}</div><div class="ks">Active emergency incidents</div></div><div class="pn"><div class="k">${i?1:0}<span class="ks"> / 3</span></div><div class="ks">Ambulances monitored (simulated)</div></div><div class="pn"><div class="k">${(avg*100).toFixed(0)}%</div><div class="ks">Average road congestion</div></div><div class="pn"><div class="k" style="color:${col(S.zs[top[0]].cls)}">${S.zs[top[0]].cls}</div><div class="ks">Highest flood risk: ${top[0]}</div></div></div>
- <div class="g g3" style="margin-top:14px"><div class="pn"><h3>City monitoring <button class="btn p" data-a="em" style="margin-left:auto">Simulate Emergency</button><button class="btn d" data-a="rain">Simulate Heavy Rainfall</button></h3>${mapSVG()}</div>
- <div class="pn"><h3>Flood risk by zone</h3><table>${top.map(z=>`<tr><td>${z}</td><td>${chip(S.zs[z].cls)}</td></tr>`).join("")}</table><h3 style="margin-top:16px">System health</h3>${bars([["Rain gauges",1,"var(--em)","4 of 4 online"],["Water-level sensors",1,"var(--em)","4 of 4 online"],["GPS feeds",1,"var(--em)","3 of 3 online"],["Signal controllers",1,"var(--em)","3 of 3 online"]])}</div></div>
- <div class="g g2" style="margin-top:14px"><div class="pn"><h3>Recent alerts (${un} unread)</h3>${alertList(S.alerts.slice(0,4))}</div><div class="pn"><h3>Activity timeline</h3>${S.log.slice(0,6).map(l=>`<div class="al"><span class="ks">${l[0]}</span><span>${l[1]}</span></div>`).join("")}</div></div>`},
-emerg(){const i=S.incident;return `<div class="pn"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn p" data-a="em">Simulate Emergency</button><span class="ks">Ambulance from Whitefield to a demonstration hospital in Koramangala.</span></div>${flowBar(["GPS data","Traffic data","Data processing","AI traffic analysis","Route recommendation","Signal priority"],i?5:-1)}</div>
- <div class="g g3" style="margin-top:14px"><div class="pn"><h3>Route</h3>${mapSVG({flood:false})}</div><div class="pn"><h3>Incident</h3>${i?`<table><tr><th>ID</th><td>${i.id}</td></tr><tr><th>Origin</th><td>${i.from}</td></tr><tr><th>Destination</th><td>${i.to}</td></tr><tr><th>Distance</th><td>${i.dist.toFixed(1)} km</td></tr><tr><th>Recommended ETA</th><td><b>${i.etaAI.toFixed(1)} min</b></td></tr><tr><th>Standard route ETA</th><td>${i.etaStd.toFixed(1)} min</td></tr><tr><th>Signal priority</th><td>${i.sig.join(", ")||"None needed"}</td></tr></table>`:`<p class="ks">No active incident.</p>`}</div></div>
- <div class="g g2" style="margin-top:14px"><div class="pn"><h3>Why this recommendation</h3>${explain()}${note}</div><div class="pn"><h3>Segment congestion</h3>${bars(E.map(e=>[N[e.a][2]+" – "+N[e.b][2],e.c,e.c<.4?"var(--lo)":e.c<.7?"var(--mo)":"var(--cr)",(e.c*100).toFixed(0)+"%"]))}</div></div>`},
-flood(){return `<div class="pn"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn d" data-a="rain">Simulate Heavy Rainfall</button><button class="btn" data-a="dry">Reset readings</button></div>${flowBar(["Weather data","Sensor data","Data processing","AI flood-risk analysis","Risk classification","Early warning"],S.rain?5:-1)}</div>
- <div class="g g3" style="margin-top:14px"><div class="pn"><h3>Flood-risk zones</h3>${mapSVG({traffic:false,route:false})}</div><div class="pn"><h3>Zone readings</h3><table><tr><th>Zone</th><th>Rain mm/hr</th><th>Water m</th><th>Drain</th><th>Risk</th></tr>${Object.keys(Z).map(z=>{const s=S.zs[z];return `<tr><td>${z}</td><td>${s.rain.toFixed(0)}</td><td>${s.water.toFixed(1)}</td><td>${(s.drain*100).toFixed(0)}%</td><td>${chip(s.cls)}</td></tr>`}).join("")}</table></div></div>
- <div class="g g2" style="margin-top:14px"><div class="pn"><h3>Why this classification</h3>${floodExplain()}${note}</div><div class="pn"><h3>Preventive actions</h3>${Object.keys(Z).sort((a,b)=>S.zs[b].sc-S.zs[a].sc).map(z=>`<div class="al"><div class="b" style="background:${col(S.zs[z].cls)}"></div><div><b>${z}</b><br><span class="ks">${{Low:"Routine monitoring.",Moderate:"Inspect drains, review forecasts.",High:"Clear drains, stage pumps, monitor every 10 minutes.",Critical:"Deploy pumps, close low underpasses, notify residents."}[S.zs[z].cls]}</span></div></div>`).join("")}</div></div>`},
-map(){return `<div class="pn"><div class="tabs"><button class="btn p" data-a="em">Simulate Emergency</button><button class="btn d" data-a="rain">Simulate Heavy Rainfall</button><select id="lay" aria-label="Map layers"><option value="all">All layers</option><option value="t">Traffic only</option><option value="f">Flood only</option></select></div><div id="mp">${mapSVG()}</div></div>`},
-ana(){const z=Object.keys(Z),dist={Low:0,Moderate:0,High:0,Critical:0};z.forEach(k=>dist[S.zs[k].cls]++);const i=S.incident;
- return `<div class="g g2"><div class="pn"><h3>Emergency: traffic trend</h3>${line(S.hrs,"var(--bl)","Congestion trend","%")}<p class="ks">Simulated congestion index across the last 12 intervals.</p></div>
- <div class="pn"><h3>Emergency: route comparison</h3>${i?bars([["Standard shortest-distance route",i.etaStd,"var(--mo)",i.etaStd.toFixed(1)+" min"],["AI route without priority",eta(i.ai.es,false),"var(--bl)",eta(i.ai.es,false).toFixed(1)+" min"],["AI route with signal priority",i.etaAI,"var(--em)",i.etaAI.toFixed(1)+" min"]])+`<p class="ks">Estimated emergency journey times for the latest simulated incident.</p>`:`<p class="ks">Run “Simulate Emergency” to compare routes.</p>`}</div>
- <div class="pn"><h3>Flood: rainfall trend (Koramangala)</h3>${line(S.rainH,"var(--bl)","Rainfall trend","mm/hr")}</div>
- <div class="pn"><h3>Flood: water level by zone</h3>${bars(z.map(k=>[k,S.zs[k].water,col(S.zs[k].cls),S.zs[k].water.toFixed(1)+" m"]))}</div>
- <div class="pn"><h3>Flood-risk distribution</h3>${bars(Object.entries(dist).map(([k,v])=>[k,v,col(k),v+" of 4 zones"]))}</div>
- <div class="pn"><h3>Historical susceptibility (assumed)</h3>${bars(z.map(k=>[k,hist[k],"var(--go)",(hist[k]*100).toFixed(0)+"%"]))}<p class="ks">Demonstration values assumed for this prototype, not measured records.</p></div></div>`},
-alerts(){const l=S.alerts.filter(a=>S.flt=="All"||a.type==S.flt);return `<div class="pn"><div class="tabs">${["All","Emergency","Traffic","Flood"].map(f=>`<button class="btn ${S.flt==f?"p":""}" data-f="${f}">${f}</button>`).join("")}<button class="btn" data-a="read" style="margin-left:auto">Mark all as read</button></div>${l.length?alertList(l):`<p class="ks">No alerts here. Run a simulation to generate some.</p>`}</div>`},
-set(){return `<div class="pn" style="max-width:520px"><h3>Appearance</h3><div class="tabs">${["auto","dark","light"].map(t=>`<button class="btn ${S.theme==t?"p":""}" data-t="${t}">${{auto:"System",dark:"Dark",light:"Light"}[t]}</button>`).join("")}</div><h3 style="margin-top:16px">Simulation</h3><button class="btn" data-a="reset">Reset all simulated data</button><p class="ks">All readings, vehicles and alerts in this prototype are simulated for demonstration. Connect real GPS, traffic and sensor feeds to replace them.</p></div>`}};
-function alertList(l){return l.length?l.map(a=>`<div class="al ${a.read?"rd":""}"><div class="b" style="background:${col(a.sev)}"></div><div style="flex:1"><b>${a.msg}</b><br><span class="ks">${a.t} · ${a.type} · Suggested: ${a.act}</span></div>${a.read?"":`<button class="btn" data-r="${a.id}">Mark read</button>`}</div>`).join(""):`<p class="ks">No alerts yet. Run a simulation.</p>`}
-function go(v){S.view=v;$("#ttl").textContent=NAV.find(n=>n[0]==v)[1];$("#v").innerHTML=V[v]();
- const un=S.alerts.filter(a=>!a.read).length;$("#links").innerHTML=NAV.map(n=>`<button class="nb ${n[0]==v?"on":""}" data-v="${n[0]}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${n[2]}"/></svg><span class="t">${n[1]}</span>${n[0]=="alerts"&&un?`<span class="badge t">${un}</span>`:""}</button>`).join("");
- const l=$("#lay");if(l)l.onchange=()=>{$("#mp").innerHTML=mapSVG(l.value=="t"?{flood:false}:l.value=="f"?{traffic:false,route:false}:{})}}
-document.addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
- if(d.v)go(d.v);else if(d.f){S.flt=d.f;go("alerts")}else if(d.t){S.theme=d.t;d.t=="auto"?document.documentElement.removeAttribute("data-theme"):document.documentElement.dataset.theme=d.t;go("set")}
- else if(d.r){S.alerts.forEach(a=>{if(a.id==d.r)a.read=true});go(S.view)}
- else if(d.a=="em")simEmerg();else if(d.a=="rain")simRain();else if(d.a=="dry")simDry();else if(d.a=="read"){S.alerts.forEach(a=>a.read=true);go("alerts")}else if(d.a=="reset"){reset();go("set")}
- else if(t.id=="col")$("#nav").classList.toggle("c")});
-reset();go("overview");
+
+/* ============================================
+   AMBIFLO
+   AI-POWERED URBAN FLOOD INTELLIGENCE
+   Predict. Protect. Prioritize.
+   ============================================ */
+
+const $ = (s) => document.querySelector(s);
+
+const NAV = [
+  ["home", "Home", "M3 12l9-8 9 8v8H3z"],
+  ["map", "Live Map", "M9 4l6 2 6-2v14l-6 2-6-2-6 2V6z"],
+  ["emergency", "Emergency", "M12 3v18M3 12h18"],
+  ["report", "Report", "M12 5v14M5 12h14"]
+];
+
+const ZONES = {
+  Whitefield: { x: 700, y: 110, history: .15 },
+  Indiranagar: { x: 320, y: 140, history: .30 },
+  Marathahalli: { x: 570, y: 250, history: .50 },
+  Koramangala: { x: 290, y: 360, history: .60 }
+};
+
+const NODES = {
+  W: [700, 110, "Whitefield"],
+  M: [570, 250, "Marathahalli"],
+  I: [320, 140, "Indiranagar"],
+  K: [290, 360, "Koramangala"],
+  J1: [450, 190, "Signal J1"],
+  J2: [440, 320, "Signal J2"],
+  J3: [580, 120, "Signal J3"],
+  H: [360, 400, "Demo Hospital"]
+};
+
+const BASE_CONGESTION = [
+  .35, .55, .25, .60, .50, .45,
+  .30, .40, .30, .20, .25, .50
+];
+
+const EDGES = [
+  ["W", "J3"], ["W", "M"], ["J3", "J1"],
+  ["M", "J1"], ["M", "J2"], ["J1", "I"],
+  ["J1", "J2"], ["I", "K"], ["J2", "K"],
+  ["J2", "H"], ["K", "H"], ["I", "J2"]
+].map(([a, b], i) => ({
+  a,
+  b,
+  length: Math.hypot(
+    NODES[a][0] - NODES[b][0],
+    NODES[a][1] - NODES[b][1]
+  ) * .012,
+  congestion: BASE_CONGESTION[i]
+}));
+
+const STATE = {
+  view: "home",
+  rain: 0,
+  incident: null,
+  alerts: [],
+  activity: [],
+  reports: [],
+  filter: "All",
+  theme: "dark",
+  zones: {},
+  rainHistory: [3, 5, 2, 0, 4, 6, 8, 5, 3, 2, 4, 3]
+};
+
+const COLORS = {
+  Low: "var(--lo)",
+  Moderate: "var(--mo)",
+  High: "var(--hi)",
+  Critical: "var(--cr)"
+};
+
+const escapeHTML = (value) =>
+  String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
+
+/* ============================================
+   INITIALIZATION
+   ============================================ */
+
+function logActivity(message) {
+  const time = new Date().toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+
+  STATE.activity.unshift({ time, message });
+  STATE.activity = STATE.activity.slice(0, 15);
+}
+
+function addAlert(type, severity, message, action) {
+  STATE.alerts.unshift({
+    id: Date.now() + Math.random(),
+    type,
+    severity,
+    message,
+    action,
+    time: new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit"
+    }),
+    read: false
+  });
+
+  STATE.alerts = STATE.alerts.slice(0, 30);
+}
+
+function resetSimulation() {
+  EDGES.forEach((edge, i) => {
+    edge.congestion = BASE_CONGESTION[i];
+  });
+
+  STATE.rain = 0;
+  STATE.incident = null;
+  STATE.alerts = [];
+  STATE.activity = [];
+  STATE.reports = [];
+
+  Object.keys(ZONES).forEach(zone => {
+    STATE.zones[zone] = {
+      rain: 0,
+      water: .4 + ZONES[zone].history * .3,
+      drain: .25 + ZONES[zone].history * .2,
+      score: 0,
+      risk: "Low"
+    };
+  });
+
+  STATE.rainHistory = [3, 5, 2, 0, 4, 6, 8, 5, 3, 2, 4, 3];
+
+  calculateFloodRisk(true);
+  logActivity("AMBIFLO simulation initialized");
+}
+
+/* ============================================
+   FLOOD INTELLIGENCE
+   Transparent weighted demonstration model
+   ============================================ */
+
+function floodScore(zone) {
+  const data = STATE.zones[zone];
+  const history = ZONES[zone].history;
+
+  return Math.min(
+    1,
+    .4 * Math.min(1, data.rain / 70) +
+    .3 * Math.min(1, data.water / 3.2) +
+    .2 * data.drain +
+    .1 * history
+  );
+}
+
+function riskClass(score) {
+  if (score < .30) return "Low";
+  if (score < .55) return "Moderate";
+  if (score < .78) return "High";
+  return "Critical";
+}
+
+function calculateFloodRisk(quiet = false) {
+  Object.keys(ZONES).forEach(zone => {
+    const data = STATE.zones[zone];
+    const previous = data.risk;
+
+    data.score = floodScore(zone);
+    data.risk = riskClass(data.score);
+
+    if (
+      !quiet &&
+      previous !== data.risk &&
+      ["High", "Critical"].includes(data.risk)
+    ) {
+      const action = data.risk === "Critical"
+        ? "Consider emergency pumps, underpass closures and public warnings."
+        : "Inspect drains and prepare flood-response resources.";
+
+      addAlert(
+        "Flood",
+        data.risk,
+        `${zone} flood risk increased to ${data.risk}.`,
+        action
+      );
+
+      logActivity(`${zone} flood risk changed to ${data.risk}`);
+    }
+  });
+}
+
+function simulateRain() {
+  STATE.rain++;
+
+  Object.keys(ZONES).forEach(zone => {
+    const data = STATE.zones[zone];
+    const factor = 1 + ZONES[zone].history;
+
+    data.rain = Math.min(
+      95,
+      data.rain + (18 + STATE.rain * 6) * factor * .6
+    );
+
+    data.water = Math.min(3.6, data.water + .45 * factor);
+    data.drain = Math.min(1, data.drain + .14 * factor);
+  });
+
+  STATE.rainHistory.push(STATE.zones.Koramangala.rain / 3);
+  STATE.rainHistory.shift();
+
+  EDGES.forEach(edge => {
+    edge.congestion = Math.min(1, edge.congestion + .10);
+  });
+
+  calculateFloodRisk();
+  logActivity("Heavy rainfall simulation completed");
+
+  addAlert(
+    "Flood",
+    "Moderate",
+    "Rainfall readings have increased across monitored zones.",
+    "Review flood-risk zones and inspect drainage conditions."
+  );
+
+  render();
+}
+
+function clearRain() {
+  Object.keys(ZONES).forEach(zone => {
+    const history = ZONES[zone].history;
+
+    STATE.zones[zone].rain = 0;
+    STATE.zones[zone].water = .4 + history * .3;
+    STATE.zones[zone].drain = .25 + history * .2;
+  });
+
+  STATE.rain = 0;
+
+  EDGES.forEach((edge, i) => {
+    edge.congestion = BASE_CONGESTION[i];
+  });
+
+  calculateFloodRisk(true);
+  logActivity("Simulated rainfall readings reset");
+  render();
+}
+
+/* ============================================
+   ROUTE INTELLIGENCE
+   Dijkstra congestion-weighted route search
+   ============================================ */
+
+function travelTime(edge, priority = false) {
+  const delay = 1 + 2.2 * edge.congestion *
+    (priority ? .45 : 1);
+
+  return edge.length / 40 * 60 * delay;
+}
+
+function calculateRoute(start, destination, priority = false) {
+  const distances = {};
+  const previous = {};
+  const remaining = new Set(Object.keys(NODES));
+
+  Object.keys(NODES).forEach(node => {
+    distances[node] = Infinity;
+  });
+
+  distances[start] = 0;
+
+  while (remaining.size) {
+    let current = null;
+
+    remaining.forEach(node => {
+      if (
+        current === null ||
+        distances[node] < distances[current]
+      ) {
+        current = node;
+      }
+    });
+
+    if (current === null || distances[current] === Infinity) break;
+
+    remaining.delete(current);
+
+    if (current === destination) break;
+
+    EDGES.forEach(edge => {
+      const next = edge.a === current
+        ? edge.b
+        : edge.b === current
+          ? edge.a
+          : null;
+
+      if (!next || !remaining.has(next)) return;
+
+      const cost = travelTime(edge, priority);
+
+      if (distances[current] + cost < distances[next]) {
+        distances[next] = distances[current] + cost;
+        previous[next] = { node: current, edge };
+      }
+    });
+  }
+
+  if (start !== destination && !previous[destination]) {
+    return { path: [], edges: [], time: Infinity, distance: 0 };
+  }
+
+  const path = [destination];
+  const edges = [];
+  let current = destination;
+
+  while (current !== start) {
+    const step = previous[current];
+    if (!step) break;
+
+    edges.push(step.edge);
+    current = step.node;
+    path.unshift(current);
+  }
+
+  edges.reverse();
+
+  return {
+    path,
+    edges,
+    time: edges.reduce(
+      (total, edge) => total + travelTime(edge, priority),
+      0
+    ),
+    distance: edges.reduce(
+      (total, edge) => total + edge.length,
+      0
+    )
+  };
+}
+
+function simulateEmergency() {
+  EDGES.forEach(edge => {
+    edge.congestion = Math.min(
+      1,
+      edge.congestion + .15 * Math.random()
+    );
+  });
+
+  const priorityRoute = calculateRoute("W", "H", true);
+  const normalRoute = calculateRoute("W", "H", false);
+
+  const signals = priorityRoute.path.filter(node =>
+    node.startsWith("J")
+  );
+
+  const incident = {
+    id: "AMB-" + (1000 + Math.floor(Math.random() * 9000)),
+    from: "Whitefield",
+    to: "Demo Hospital, Koramangala",
+    route: priorityRoute,
+    normal: normalRoute,
+    signals,
+    status: "Simulated emergency"
+  };
+
+  STATE.incident = incident;
+
+  addAlert(
+    "Emergency",
+    "High",
+    `Ambulance ${incident.id}: recommended route calculated.`,
+    `Review traffic priority at ${signals.join(", ") || "nearby junctions"}.`
+  );
+
+  logActivity(`Emergency ${incident.id} route calculated`);
+
+  render();
+}
+
+/* ============================================
+   MAP VISUALIZATION
+   ============================================ */
+
+function mapSVG(options = {}) {
+  let svg = `
+    <svg class="map"
+      viewBox="0 0 800 480"
+      role="img"
+      aria-label="Illustrative Bengaluru smart city map">
+
+      <defs>
+        <pattern id="mapgrid" width="40" height="40"
+          patternUnits="userSpaceOnUse">
+          <path d="M40 0H0V40"
+            fill="none"
+            stroke="var(--ln)"
+            stroke-width=".6"/>
+        </pattern>
+      </defs>
+
+      <rect width="800" height="480"
+        fill="var(--pn2)"/>
+
+      <rect width="800" height="480"
+        fill="url(#mapgrid)"/>
+  `;
+
+  if (options.flood !== false) {
+    Object.keys(ZONES).forEach(zone => {
+      const point = ZONES[zone];
+      const data = STATE.zones[zone];
+      const color = COLORS[data.risk];
+      const radius = 45 + data.score * 45;
+
+      svg += `
+        <circle cx="${point.x}" cy="${point.y}"
+          r="${radius}"
+          fill="${color}" opacity=".13"/>
+
+        <circle cx="${point.x}" cy="${point.y}"
+          r="${radius}"
+          fill="none"
+          stroke="${color}"
+          stroke-dasharray="5 5"
+          opacity=".75"/>
+      `;
+    });
+  }
+
+  if (options.traffic !== false) {
+    EDGES.forEach(edge => {
+      const color = edge.congestion < .4
+        ? "var(--lo)"
+        : edge.congestion < .7
+          ? "var(--mo)"
+          : "var(--cr)";
+
+      svg += `
+        <line
+          x1="${NODES[edge.a][0]}"
+          y1="${NODES[edge.a][1]}"
+          x2="${NODES[edge.b][0]}"
+          y2="${NODES[edge.b][1]}"
+          stroke="${color}"
+          stroke-width="6"
+          stroke-linecap="round"
+          opacity=".8"/>
+      `;
+    });
+  }
+
+  const incident = STATE.incident;
+
+  if (
+    incident &&
+    options.route !== false &&
+    incident.route.path.length
+  ) {
+    const points = incident.route.path
+      .map(node => `${NODES[node][0]},${NODES[node][1]}`)
+      .join(" ");
+
+    svg += `
+      <polyline points="${points}"
+        fill="none"
+        stroke="var(--bl)"
+        stroke-width="5"
+        stroke-dasharray="10 7"
+        stroke-linecap="round"/>
+    `;
+  }
+
+  Object.keys(NODES).forEach(node => {
+    const [x, y, name] = NODES[node];
+    const signal = node.startsWith("J");
+    const hospital = node === "H";
+
+    svg += `
+      <circle cx="${x}" cy="${y}"
+        r="${hospital ? 9 : signal ? 6 : 8}"
+        fill="${hospital ? "var(--cr)" : signal ? "var(--go)" : "var(--pn)"}"
+        stroke="var(--tx)"
+        stroke-width="2"/>
+
+      <text x="${x + 12}" y="${y + 4}"
+        font-size="12"
+        fill="var(--tx)"
+        font-family="Inter">
+        ${name}
+      </text>
+    `;
+  });
+
+  if (options.flood !== false) {
+    Object.keys(ZONES).forEach(zone => {
+      const point = ZONES[zone];
+      const data = STATE.zones[zone];
+
+      svg += `
+        <text x="${point.x}"
+          y="${point.y - 53}"
+          text-anchor="middle"
+          font-size="12"
+          font-weight="700"
+          fill="${COLORS[data.risk]}">
+          ${data.risk}
+        </text>
+      `;
+    });
+  }
+
+  svg += `</svg>`;
+
+  svg += `
+    <div class="sw">
+      <span><i style="background:var(--lo)"></i>Normal traffic</span>
+      <span><i style="background:var(--mo)"></i>Moderate traffic</span>
+      <span><i style="background:var(--cr)"></i>Congestion</span>
+      <span><i style="background:var(--bl)"></i>Ambulance route</span>
+    </div>
+
+    <p class="ks">
+      Illustrative Bengaluru road network.
+      Locations and readings are simulated, not live GPS data.
+    </p>
+  `;
+
+  return svg;
+}
+
+/* ============================================
+   SHARED UI COMPONENTS
+   ============================================ */
+
+function chip(risk) {
+  return `<span class="chip ${risk}">${risk}</span>`;
+}
+
+function progressBar(label, value, color, suffix = "") {
+  return `
+    <div style="margin:12px 0">
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px">
+        <span>${escapeHTML(label)}</span>
+        <span>${escapeHTML(suffix || value)}</span>
+      </div>
+      <div class="bar">
+        <i style="width:${Math.max(0, Math.min(100, value * 100))}%;background:${color}"></i>
+      </div>
+    </div>
+  `;
+}
+
+function alertList(alerts) {
+  if (!alerts.length) {
+    return `<p class="ks">No alerts at the moment. Run a simulation to generate alerts.</p>`;
+  }
+
+  return alerts.map(alert => `
+    <div class="al ${alert.read ? "rd" : ""}">
+      <div class="b"
+        style="background:${COLORS[alert.severity] || "var(--em)"}">
+      </div>
+
+      <div style="flex:1;min-width:0">
+        <b>${escapeHTML(alert.message)}</b>
+        <div class="ks">
+          ${escapeHTML(alert.time)} · ${escapeHTML(alert.type)}
+        </div>
+        <div class="ks">
+          Suggested action: ${escapeHTML(alert.action)}
+        </div>
+      </div>
+
+      ${alert.read ? "" : `
+        <button class="btn" data-action="read-alert"
+          data-id="${alert.id}">
+          Read
+        </button>
+      `}
+    </div>
+  `).join("");
+}
+
+function activityList() {
+  return STATE.activity.slice(0, 6).map(item => `
+    <div class="al">
+      <span class="ks">${escapeHTML(item.time)}</span>
+      <span>${escapeHTML(item.message)}</span>
+    </div>
+  `).join("") || `<p class="ks">No activity recorded yet.</p>`;
+}
+
+function routeSummary() {
+  const incident = STATE.incident;
+
+  if (!incident) {
+    return `<p class="ks">No simulated emergency is active. Start an emergency simulation to calculate a route.</p>`;
+  }
+
+  const route = incident.route;
+
+  return `
+    <table>
+      <tr><th>Incident ID</th><td>${escapeHTML(incident.id)}</td></tr>
+      <tr><th>Origin</th><td>${incident.from}</td></tr>
+      <tr><th>Destination</th><td>${incident.to}</td></tr>
+      <tr><th>Distance</th><td>${route.distance.toFixed(1)} km</td></tr>
+      <tr><th>Priority ETA</th><td><b>${route.time.toFixed(1)} min</b></td></tr>
+      <tr><th>Standard ETA</th><td>${incident.normal.time.toFixed(1)} min</td></tr>
+      <tr><th>Priority junctions</th><td>${incident.signals.join(", ") || "None"}</td></tr>
+    </table>
+  `;
+}
+
+/* ============================================
+   HOME DASHBOARD
+   ============================================ */
+
+function homeView() {
+  const zones = Object.keys(ZONES);
+  const highest = zones.reduce((a, b) =>
+    STATE.zones[a].score > STATE.zones[b].score ? a : b
+  );
+
+  const averageTraffic = EDGES.reduce(
+    (total, edge) => total + edge.congestion,
+    0
+  ) / EDGES.length;
+
+  const unread = STATE.alerts.filter(alert => !alert.read).length;
+
+  return `
+    <div class="g g4">
+
+      <div class="pn">
+        <div class="ks">Emergency incidents</div>
+        <div class="k">${STATE.incident ? 1 : 0}</div>
+        <div class="ks">Simulated incidents</div>
+      </div>
+
+      <div class="pn">
+        <div class="ks">Monitored flood zones</div>
+        <div class="k">04</div>
+        <div class="ks">Demonstration zones</div>
+      </div>
+
+      <div class="pn">
+        <div class="ks">Average road congestion</div>
+        <div class="k">${(averageTraffic * 100).toFixed(0)}%</div>
+        <div class="ks">Simulated road network</div>
+      </div>
+
+      <div class="pn">
+        <div class="ks">Highest flood risk</div>
+        <div class="k" style="color:${COLORS[STATE.zones[highest].risk]}">
+          ${STATE.zones[highest].risk}
+        </div>
+        <div class="ks">${highest}</div>
+      </div>
+
+    </div>
+
+    <div class="g g3" style="margin-top:17px">
+
+      <div class="pn">
+        <h3>
+          Bengaluru city overview
+          <button class="btn p" data-action="emergency"
+            style="margin-left:auto">
+            Simulate Emergency
+          </button>
+        </h3>
+
+        ${mapSVG()}
+      </div>
+
+      <div class="pn">
+        <h3>Flood intelligence</h3>
+
+        ${zones
+          .sort((a, b) => STATE.zones[b].score - STATE.zones[a].score)
+          .map(zone => `
+            <div class="al">
+              <div style="flex:1">
+                <b>${zone}</b>
+                <div class="ks">Risk score: ${STATE.zones[zone].score.toFixed(2)}</div>
+              </div>
+              ${chip(STATE.zones[zone].risk)}
+            </div>
+          `).join("")}
+
+        <button class="btn" data-view="map" style="margin-top:13px">
+          Explore city map →
+        </button>
+      </div>
+
+    </div>
+
+    <div class="g g2" style="margin-top:17px">
+
+      <div class="pn">
+        <h3>Recent alerts (${unread} unread)</h3>
+        ${alertList(STATE.alerts.slice(0, 5))}
+      </div>
+
+      <div class="pn">
+        <h3>Recent activity</h3>
+        ${activityList()}
+      </div>
+
+    </div>
+
+    <div class="g g2" style="margin-top:17px">
+
+      <div class="pn">
+        <h3>Quick actions</h3>
+
+        <div class="tabs">
+          <button class="btn p" data-action="rain">
+            Simulate Heavy Rain
+          </button>
+
+          <button class="btn" data-action="emergency">
+            Test Ambulance Route
+          </button>
+
+          <button class="btn" data-view="report">
+            Report Flooding
+          </button>
+        </div>
+      </div>
+
+      <div class="pn">
+        <h3>About AMBIFLO</h3>
+        <p>
+          An urban intelligence prototype combining flood-risk
+          estimation and emergency vehicle route prioritization.
+        </p>
+        <p class="ks">
+          Predict. Protect. Prioritize.
+        </p>
+      </div>
+
+    </div>
+  `;
+}
+
+/* ============================================
+   LIVE MAP
+   ============================================ */
+
+function mapView() {
+  return `
+    <div class="pn">
+
+      <div class="tabs">
+        <button class="btn p" data-action="rain">
+          Simulate Rainfall
+        </button>
+
+        <button class="btn" data-action="emergency">
+          Simulate Ambulance
+        </button>
+
+        <select id="map-layer" aria-label="Map layers">
+          <option value="all">All layers</option>
+          <option value="traffic">Traffic only</option>
+          <option value="flood">Flood only</option>
+        </select>
+      </div>
+
+      <div id="map-container">
+        ${mapSVG()}
+      </div>
+
+    </div>
+
+    <div class="g g2" style="margin-top:17px">
+
+      <div class="pn">
+        <h3>Flood zone information</h3>
+
+        ${Object.keys(ZONES).map(zone => `
+          <div class="al">
+            <div style="flex:1">
+              <b>${zone}</b>
+              <div class="ks">
+                Rainfall: ${STATE.zones[zone].rain.toFixed(1)} mm/hr
+                · Water: ${STATE.zones[zone].water.toFixed(1)} m
+              </div>
+            </div>
+            ${chip(STATE.zones[zone].risk)}
+          </div>
+        `).join("")}
+      </div>
+
+      <div class="pn">
+        <h3>Emergency route status</h3>
+        ${routeSummary()}
+      </div>
+
+    </div>
+  `;
+}
+
+/* ============================================
+   RESCUETONE
+   Browser-generated emergency sound and voice
+   ============================================ */
+
+function playRescueTone() {
+  try {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    if (!AudioContextClass) {
+      alert("Sound is not supported by this browser.");
+      return;
+    }
+
+    const context = new AudioContextClass();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+
+    oscillator.type = "sawtooth";
+    oscillator.frequency.setValueAtTime(650, context.currentTime);
+    oscillator.frequency.setValueAtTime(900, context.currentTime + .35);
+    oscillator.frequency.setValueAtTime(650, context.currentTime + .7);
+    oscillator.frequency.setValueAtTime(900, context.currentTime + 1.05);
+
+    gain.gain.setValueAtTime(.0001, context.currentTime);
+    gain.gain.linearRampToValueAtTime(.15, context.currentTime + .05);
+    gain.gain.setValueAtTime(.15, context.currentTime + 1.4);
+    gain.gain.linearRampToValueAtTime(.0001, context.currentTime + 1.6);
+
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+
+    oscillator.start();
+    oscillator.stop(context.currentTime + 1.7);
+
+    logActivity("RescueTone demonstration played");
+
+    oscillator.onended = () => context.close();
+
+  } catch (error) {
+    alert("Unable to play the demonstration sound.");
+  }
+}
+
+function playVoiceAlert() {
+  if (!("speechSynthesis" in window)) {
+    alert("Voice alerts are not supported in this browser.");
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+
+  const message = new SpeechSynthesisUtterance(
+    "Attention. Emergency vehicle approaching. " +
+    "Please keep the route clear and allow the ambulance to pass. " +
+    "This is an AMBIFLO demonstration alert."
+  );
+
+  message.rate = .9;
+  message.pitch = 1;
+  message.volume = 1;
+
+  window.speechSynthesis.speak(message);
+
+  logActivity("RescueTone voice demonstration played");
+}
+
+/* ============================================
+   RESCUELINK
+   Creates a draft for authorized traffic control
+   Does not send or dispatch automatically
+   ============================================ */
+
+function rescueLinkMessage() {
+  const incident = STATE.incident;
+
+  if (!incident) {
+    alert("First simulate an emergency to generate an incident.");
+    return;
+  }
+
+  const message = [
+    "AMBIFLO — EMERGENCY ROUTE NOTIFICATION",
+    "",
+    `Incident ID: ${incident.id}`,
+    `Origin: ${incident.from}`,
+    `Destination: ${incident.to}`,
+    `Recommended route: ${incident.route.path.map(node => NODES[node][2]).join(" -> ")}`,
+    `Estimated journey time: ${incident.route.time.toFixed(1)} minutes`,
+    `Suggested junction review: ${incident.signals.join(", ") || "Not specified"}`,
+    "",
+    "REQUEST: Please review traffic conditions and consider appropriate assistance for this emergency vehicle.",
+    "",
+    "This is a demonstration message. Verify the incident and use an authorized communication channel. No signal control or dispatch has been performed by AMBIFLO."
+  ].join("\n");
+
+  const fallbackCopy = () => {
+    const area = document.createElement("textarea");
+    area.value = message;
+    document.body.appendChild(area);
+    area.select();
+
+    try {
+      document.execCommand("copy");
+      alert("RescueLink draft copied.");
+    } catch {
+      alert("Copy was unavailable. Please copy the draft manually.");
+    }
+
+    area.remove();
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(message)
+      .then(() => alert("RescueLink draft copied."))
+      .catch(fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
+
+  logActivity("RescueLink notification draft created");
+}
+
+/* ============================================
+   EMERGENCY RESPONSE
+   ============================================ */
+
+function emergencyView() {
+  const incident = STATE.incident;
+
+  return `
+    <div class="pn">
+
+      <h3>Emergency response centre</h3>
+
+      <p class="ks">
+        Demonstration ambulance route calculation using
+        traffic-weighted route intelligence.
+      </p>
+
+      <div class="tabs">
+        <button class="btn p" data-action="emergency">
+          + Simulate Emergency
+        </button>
+
+        <button class="btn" data-action="tone">
+          Play RescueTone
+        </button>
+
+        <button class="btn" data-action="voice">
+          Voice Alert
+        </button>
+
+        <button class="btn d" data-action="rescue-link">
+          Create RescueLink
+        </button>
+      </div>
+
+      <div class="flow">
+        ${[
+          "GPS input",
+          "Traffic analysis",
+          "Route calculation",
+          "Priority recommendation",
+          "Emergency notification"
+        ].map((step, index) => `
+          <span class="${incident ? "on" : ""}">
+            ${step}
+          </span>
+        `).join("")}
+      </div>
+
+    </div>
+
+    <div class="g g3" style="margin-top:17px">
+
+      <div class="pn">
+        <h3>Recommended ambulance route</h3>
+        ${mapSVG({ flood: false })}
+      </div>
+
+      <div class="pn">
+        <h3>Incident information</h3>
+
+        ${incident ? routeSummary() : `
+          <p class="ks">
+            No emergency simulation has been started.
+            Use the button above to generate an incident.
+          </p>
+        `}
+      </div>
+
+    </div>
+
+    <div class="g g2" style="margin-top:17px">
+
+      <div class="pn">
+        <h3>RescueTone</h3>
+
+        <p>
+          A browser-generated sound and spoken warning
+          demonstrating how an emergency alert could work.
+        </p>
+
+        <div class="tabs">
+          <button class="btn p" data-action="tone">
+            Play alert sound
+          </button>
+
+          <button class="btn" data-action="voice">
+            Play voice warning
+          </button>
+        </div>
+
+        <p class="ks">
+          Sound plays only on this device after user interaction.
+        </p>
+      </div>
+
+      <div class="pn">
+        <h3>RescueLink</h3>
+
+        <p>
+          Prepare a structured emergency notification
+          for an authorized traffic-control team.
+        </p>
+
+        <button class="btn d" data-action="rescue-link">
+          Generate notification draft
+        </button>
+
+        <p class="ks">
+          This prototype does not send messages, place calls,
+          contact traffic booths or control traffic signals.
+        </p>
+      </div>
+
+    </div>
+
+    <div class="pn" style="margin-top:17px">
+      <h3>Emergency activity</h3>
+      ${activityList()}
+    </div>
+  `;
+}
+
+/* ============================================
+   CITIZEN REPORTING
+   Local demonstration reports only
+   ============================================ */
+
+function reportView() {
+  return `
+    <div class="g g2">
+
+      <div class="pn">
+        <h3>Report a city issue</h3>
+
+        <p class="ks">
+          Submit a demonstration report about flooding
+          or a blocked road.
+        </p>
+
+        <form id="report-form">
+
+          <label for="report-type">Issue type</label>
+          <select id="report-type" required
+            style="display:block;width:100%;margin:7px 0 15px">
+            <option value="Flooding">Urban flooding</option>
+            <option value="Waterlogging">Waterlogging</option>
+            <option value="Blocked road">Blocked road</option>
+            <option value="Drainage issue">Drainage issue</option>
+            <option value="Traffic obstruction">Traffic obstruction</option>
+          </select>
+
+          <label for="report-location">Location / landmark</label>
+          <input id="report-location"
+            type="text"
+            maxlength="100"
+            placeholder="Example: Near Marathahalli bridge"
+            required
+            style="display:block;width:100%;margin:7px 0 15px">
+
+          <label for="report-severity">Severity</label>
+          <select id="report-severity" required
+            style="display:block;width:100%;margin:7px 0 15px">
+            <option value="Low">Low</option>
+            <option value="Moderate">Moderate</option>
+            <option value="High">High</option>
+            <option value="Critical">Critical</option>
+          </select>
+
+          <label for="report-details">Additional details</label>
+          <textarea id="report-details"
+            maxlength="500"
+            rows="4"
+            placeholder="Describe the situation..."
+            style="display:block;width:100%;margin:7px 0 15px;resize:vertical"></textarea>
+
+          <button class="btn p" type="submit">
+            Submit demonstration report
+          </button>
+
+        </form>
+
+        <p class="ks" style="margin-top:13px">
+          Reports are stored temporarily in this browser session.
+          They are not sent to municipal authorities or emergency services.
+        </p>
+      </div>
+
+      <div class="pn">
+        <h3>Community reporting</h3>
+
+        <div class="k">${STATE.reports.length}</div>
+        <div class="ks">Reports submitted in this session</div>
+
+        <div style="margin-top:22px">
+          <h3>Reporting guidelines</h3>
+
+          <div class="al">
+            <span class="status-indicator"></span>
+            <span>Provide a recognizable location or landmark.</span>
+          </div>
+
+          <div class="al">
+            <span class="status-indicator"></span>
+            <span>Select the severity that best describes the situation.</span>
+          </div>
+
+          <div class="al">
+            <span class="status-indicator"></span>
+            <span>Never enter personal or sensitive information.</span>
+          </div>
+
+          <div class="al">
+            <span class="status-indicator"></span>
+            <span>For immediate danger, contact the appropriate emergency services directly.</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="pn" style="margin-top:17px">
+      <h3>Recent community reports</h3>
+
+      ${STATE.reports.length
+        ? STATE.reports.map(report => `
+          <div class="al">
+            <div class="b"
+              style="background:${COLORS[report.severity]}">
+            </div>
+
+            <div style="flex:1">
+              <b>${escapeHTML(report.type)}</b>
+              <div class="ks">
+                ${escapeHTML(report.location)}
+                · ${escapeHTML(report.time)}
+              </div>
+              <div class="ks">
+                ${escapeHTML(report.details || "No additional details")}
+              </div>
+            </div>
+
+            ${chip(report.severity)}
+          </div>
+        `).join("")
+        : `<p class="ks">No reports submitted yet.</p>`
+      }
+
+    </div>
+  `;
+}
+
+function submitReport(event) {
+  event.preventDefault();
+
+  const type = $("#report-type").value;
+  const location = $("#report-location").value.trim();
+  const severity = $("#report-severity").value;
+  const details = $("#report-details").value.trim();
+
+  if (!location) {
+    alert("Please enter a location.");
+    return;
+  }
+
+  STATE.reports.unshift({
+    type,
+    location,
+    severity,
+    details,
+    time: new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit"
+    })
+  });
+
+  addAlert(
+    "Community",
+    severity,
+    `${type} reported near ${location}.`,
+    "Review this locally submitted demonstration report."
+  );
+
+  logActivity(`Community report submitted: ${type}`);
+
+  render();
+}
+
+/* ============================================
+   MAIN NAVIGATION AND RENDERING
+   ============================================ */
+
+const VIEWS = {
+  home: homeView,
+  map: mapView,
+  emergency: emergencyView,
+  report: reportView
+};
+
+function renderNavigation() {
+  const unread = STATE.alerts.filter(alert => !alert.read).length;
+
+  $("#links").innerHTML = NAV.map(item => `
+    <button class="nb ${STATE.view === item[0] ? "on" : ""}"
+      data-view="${item[0]}">
+
+      <svg width="19" height="19"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round">
+
+        <path d="${item[2]}"/>
+      </svg>
+
+      <span class="t">${item[1]}</span>
+
+      ${item[0] === "home" && unread
+        ? `<span class="badge t">${unread}</span>`
+        : ""
+      }
+
+    </button>
+  `).join("");
+}
+
+function updateDate() {
+  const element = $("#current-date");
+
+  if (element) {
+    element.textContent = new Date().toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric"
+    });
+  }
+}
+
+function render() {
+  const title = NAV.find(item => item[0] === STATE.view);
+
+  $("#ttl").textContent = title ? title[1] : "Home";
+
+  $("#v").innerHTML = VIEWS[STATE.view]();
+
+  renderNavigation();
+  updateDate();
+
+  const layer = $("#map-layer");
+
+  if (layer) {
+    layer.addEventListener("change", () => {
+      const value = layer.value;
+      const options = value === "traffic"
+        ? { flood: false }
+        : value === "flood"
+          ? { traffic: false, route: false }
+          : {};
+
+      $("#map-container").innerHTML = mapSVG(options);
+    });
+  }
+
+  const form = $("#report-form");
+
+  if (form) {
+    form.addEventListener("submit", submitReport);
+  }
+}
+
+function navigate(view) {
+  if (!VIEWS[view]) return;
+
+  STATE.view = view;
+  render();
+}
+
+/* ============================================
+   USER INTERACTIONS
+   ============================================ */
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+
+  if (!button) return;
+
+  const action = button.dataset.action;
+  const view = button.dataset.view;
+  const id = button.dataset.id;
+
+  if (view) {
+    navigate(view);
+    return;
+  }
+
+  switch (action) {
+    case "rain":
+      simulateRain();
+      break;
+
+    case "dry":
+      clearRain();
+      break;
+
+    case "emergency":
+      simulateEmergency();
+      break;
+
+    case "tone":
+      playRescueTone();
+      break;
+
+    case "voice":
+      playVoiceAlert();
+      break;
+
+    case "rescue-link":
+      rescueLinkMessage();
+      break;
+
+    case "read-alert":
+      STATE.alerts.forEach(alert => {
+        if (String(alert.id) === id) {
+          alert.read = true;
+        }
+      });
+
+      render();
+      break;
+
+    case "reset":
+      resetSimulation();
+      render();
+      break;
+
+    case "theme":
+      toggleTheme();
+      break;
+  }
+
+  if (button.id === "col") {
+    $("#nav").classList.toggle("c");
+  }
+});
+
+/* ============================================
+   THEME
+   ============================================ */
+
+function toggleTheme() {
+  const root = document.documentElement;
+
+  STATE.theme = STATE.theme === "dark" ? "light" : "dark";
+
+  root.dataset.theme = STATE.theme;
+
+  logActivity(`Appearance changed to ${STATE.theme} mode`);
+}
+
+/* ============================================
+   START APPLICATION
+   ============================================ */
+
+resetSimulation();
+render();
+
+console.log("AMBIFLO initialized successfully.");
+console.log("Demonstration mode: no live city integrations.");
