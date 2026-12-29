@@ -1,57 +1,20 @@
-﻿
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AMBIFLO | Urban Flood Intelligence</title>
-  <meta name="description" content="AMBIFLO â€” AI-Powered Urban Flood Intelligence. Predict. Protect. Prioritize.">
-  <meta name="theme-color" content="#07110f">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07120f">
+<meta name="description" content="AMBIFLO — AI-Powered Urban Flood Intelligence. Predict. Protect. Prioritize.">
+<title>AMBIFLO | Urban Flood Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="favicon.svg">
 </head>
 <body>
-  <div id="app">
-    <nav id="nav">
-      <div class="brand">
-        <svg width="38" height="38" viewBox="0 0 32 32" aria-label="AMBIFLO logo">
-          <rect width="32" height="32" rx="9" fill="#10231d"/>
-          <path d="M16 4L27 10V20L16 28L5 20V10Z"
-            fill="none" stroke="#36d6a5" stroke-width="1.8"/>
-          <path d="M9 18Q13 13 16 18T23 18"
-            fill="none" stroke="#d5b875" stroke-width="2"/>
-          <circle cx="16" cy="12" r="2.5" fill="#36d6a5"/>
-        </svg>
-        <span class="t">
-          <strong>AMBIFLO</strong><br>
-          <small>Predict. Protect. Prioritize.</small>
-        </span>
-      </div>
-
-      <div id="links"></div>
-
-      <button class="nb" id="col" style="margin-top:auto">
-        <span>â˜°</span>
-        <span class="t">Collapse</span>
-      </button>
-    </nav>
-
-    <main>
-      <header>
-        <h2 id="ttl"></h2>
-        <span class="sim">AI-Powered Urban Flood Intelligence Â· Simulated data</span>
-      </header>
-      <div id="v"></div>
-    </main>
-  </div>
-
-  <script src="app.js"></script>
-  <script src="live-data.js"></script>
+<div id="app"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
-
