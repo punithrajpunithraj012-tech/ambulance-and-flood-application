@@ -1,31 +1,45 @@
-# Bengaluru Smart City AI
+# AMBIFLO
+### AI-Powered Urban Flood Intelligence
+**Predict. Protect. Prioritize.**
 
-Intelligence for Safer, Smarter and More Sustainable Cities.
+AMBIFLO is an urban flood intelligence and emergency-response prototype.
 
-A static web app (HTML, CSS, vanilla JavaScript). No build step, no dependencies, no backend.
-All traffic, GPS, rainfall and water-level data is SIMULATED for demonstration. The "AI" is a set of
-transparent demonstration algorithms (congestion-weighted Dijkstra routing, weighted flood-risk score),
-not a trained machine-learning model. The map is a schematic, not a real map.
+## Features
+- Live Bengaluru weather data through Open-Meteo.
+- Explainable flood-risk scoring.
+- Interactive Leaflet map.
+- Emergency route-planning demonstration.
+- RescueLink emergency message drafting.
+- Citizen reports using browser storage.
+- Analytics and dark/light themes.
 
-## Files
-- index.html  page structure
-- styles.css  theme and layout (dark, light, system)
-- app.js      data, algorithms, views, interactions
-- favicon.svg app icon
-- _headers    security headers (Netlify and Cloudflare Pages)
-- vercel.json security headers (Vercel)
+## Technology
+HTML, CSS, JavaScript, Leaflet, OpenStreetMap, Open-Meteo API.
 
-## Run locally
-    python3 -m http.server 8080
-then open http://localhost:8080 (opening index.html directly also works).
+## AI Methodology
+The prototype uses transparent weighted flood-risk scoring and demonstration route-planning logic. It does not use a trained machine-learning model.
 
-## Deploy (any static host)
-- Netlify: drag this folder onto app.netlify.com/drop.
-- Vercel: `npx vercel --prod` in this folder (framework: Other, no build command, output: current directory).
-- Cloudflare Pages: create a project, upload the folder, leave build command empty.
-- GitHub Pages: push the files to a repo, Settings > Pages > deploy from the main branch root.
+## Architecture
+1. Frontend dashboard.
+2. Open-Meteo weather API.
+3. Leaflet map interface.
+4. Browser-based risk analysis.
+5. Local citizen-report storage.
 
-## Notes
-- Fonts (Sora, Inter) load from Google Fonts; system fonts are used if blocked or offline.
-- To use real data, replace the simulated values in app.js (`S.zs`, edge congestion `E[].c`, GPS) with API responses.
-- To use a real tile map, add Leaflet and a tile provider, and extend the Content-Security-Policy if you add one.
+## Run Locally
+Run `python3 -m http.server 8080` and open http://localhost:8080.
+
+## Limitations
+No physical flood sensors, verified live traffic, ambulance dispatch or traffic signal integration. Some monitoring locations and zone parameters are illustrative. Weather-model data is not street-level flood measurement.
+
+## Future Scope
+- IoT sensor integration.
+- Trained flood-prediction models.
+- Live traffic and road closures.
+- Backend and database.
+- Emergency authority integration.
+
+## Sustainability
+Supports urban disaster preparedness, community reporting, climate resilience and improved emergency coordination.
+
+**AMBIFLO — Predict. Protect. Prioritize.**
